@@ -32,6 +32,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
@@ -57,13 +66,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import com.unstamped.app.Filter
 import com.unstamped.app.MediaItem
 import com.unstamped.app.MediaKind
-import com.unstamped.app.R
 import com.unstamped.app.Phase
 import com.unstamped.app.UnstampedViewModel
 import kotlinx.coroutines.Dispatchers
@@ -237,6 +245,14 @@ private fun Thumbnail(item: MediaItem, checked: Boolean, onToggle: () -> Unit) {
         bitmap?.let {
             Image(it, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
+        if (item.kind == MediaKind.Video) {
+            Icon(
+                Icons.Rounded.Videocam,
+                contentDescription = "Video",
+                tint = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).size(20.dp),
+            )
+        }
         Checkbox(checked = checked, onCheckedChange = { onToggle() }, modifier = Modifier.align(Alignment.TopEnd))
     }
 }
@@ -316,7 +332,7 @@ private fun ResultScreen(vm: UnstampedViewModel) {
                 contentColor = if (allGood) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
             ) {
                 Icon(
-                    painterResource(if (allGood) R.drawable.ic_check_circle else R.drawable.ic_error),
+                    if (allGood) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
                     contentDescription = null,
                     modifier = Modifier.padding(20.dp).size(48.dp),
                 )
@@ -333,7 +349,7 @@ private fun ResultScreen(vm: UnstampedViewModel) {
                 modifier = Modifier.padding(top = 8.dp),
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Folder, null, Modifier.size(18.dp))
                     Text(
                         "DCIM/${state.destinationName}",
                         style = MaterialTheme.typography.labelLarge,
@@ -344,12 +360,12 @@ private fun ResultScreen(vm: UnstampedViewModel) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard(
-                "Moved", state.moved, R.drawable.ic_check,
+                "Moved", state.moved, Icons.Rounded.Check,
                 MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
                 Modifier.weight(1f),
             )
             StatCard(
-                "Failed", state.failed, R.drawable.ic_close,
+                "Failed", state.failed, Icons.Rounded.Close,
                 if (state.failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                 if (state.failed > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 Modifier.weight(1f),
@@ -375,7 +391,7 @@ private fun ResultScreen(vm: UnstampedViewModel) {
             onClick = vm::loadFolders,
             modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(20.dp))
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp))
             Text("Scan again", modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -395,14 +411,14 @@ private fun SectionTitle(text: String, color: androidx.compose.ui.graphics.Color
 private fun StatCard(
     label: String,
     value: Int,
-    icon: Int,
+    icon: ImageVector,
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
     modifier: Modifier,
 ) {
     Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = container, contentColor = content) {
         Column(Modifier.padding(20.dp)) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
             Text(value.toString(), style = MaterialTheme.typography.displayMedium)
             Text(label, style = MaterialTheme.typography.titleMedium)
         }
@@ -413,7 +429,7 @@ private fun StatCard(
 private fun FileRow(item: MediaItem, ok: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            painterResource(if (item.kind == MediaKind.Image) R.drawable.ic_image else R.drawable.ic_videocam),
+            (if (item.kind == MediaKind.Image) Icons.Rounded.Image else Icons.Rounded.Videocam),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
@@ -426,7 +442,7 @@ private fun FileRow(item: MediaItem, ok: Boolean) {
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
         )
         Icon(
-            painterResource(if (ok) R.drawable.ic_check else R.drawable.ic_close),
+            (if (ok) Icons.Rounded.Check else Icons.Rounded.Close),
             contentDescription = if (ok) "Moved" else "Failed",
             tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             modifier = Modifier.size(20.dp),
