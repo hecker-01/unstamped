@@ -15,3 +15,6 @@ data class MediaItem(
 data class ScanResult(val items: List<MediaItem>, val skipped: Int)
 
 data class MoveOutcome(val item: MediaItem, val success: Boolean)
+
+/** A folder under DCIM/. [path] is a MediaStore RELATIVE_PATH such as "DCIM/Camera/". */
+data class FolderInfo(val path: String, val count: Int)

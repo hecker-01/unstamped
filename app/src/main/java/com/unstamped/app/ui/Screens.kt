@@ -35,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,7 +100,9 @@ fun UnstampedApp(vm: UnstampedViewModel, resumeTick: Int) {
             vm.startIfIdle()
             val state by vm.state.collectAsState()
             when (state.phase) {
-                Phase.Idle, Phase.Scanning -> ProgressScreen("Scanned ${state.scannedCount} files")
+                Phase.Idle -> ProgressScreen("Looking for folders")
+                Phase.Folders -> FolderScreen(vm)
+                Phase.Scanning -> ProgressScreen("Scanned ${state.scannedCount} files")
                 Phase.Moving -> ProgressScreen("Moving files")
                 Phase.Preview -> PreviewScreen(vm)
                 Phase.Result -> ResultScreen(vm)
@@ -226,6 +229,44 @@ private fun Thumbnail(item: MediaItem, checked: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
+private fun FolderScreen(vm: UnstampedViewModel) {
+    val state by vm.state.collectAsState()
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Choose a camera folder", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Unstamped scans only the folder you pick.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+        )
+        if (state.folders.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("No photos or videos found in DCIM.", style = MaterialTheme.typography.bodyLarge)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f)) {
+                items(state.folders, key = { it.path }) { folder ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { vm.selectFolder(folder.path) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = folder.path == state.folder, onClick = { vm.selectFolder(folder.path) })
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text("/${folder.path}", style = MaterialTheme.typography.bodyLarge)
+                            Text("${folder.count} files", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = vm::scan,
+            enabled = state.folder != null,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("Scan this folder") }
+    }
+}
+
+@Composable
 private fun ResultScreen(vm: UnstampedViewModel) {
     val state by vm.state.collectAsState()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -236,6 +277,6 @@ private fun ResultScreen(vm: UnstampedViewModel) {
                 Text("${if (it.success) "Moved" else "Failed"}: ${it.item.name}", style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Button(onClick = vm::scan, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+        Button(onClick = vm::loadFolders, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
     }
 }

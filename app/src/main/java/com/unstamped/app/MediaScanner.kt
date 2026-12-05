@@ -15,8 +15,32 @@ import kotlin.coroutines.coroutineContext
 class MediaScanner(private val context: Context) {
     private val resolver: ContentResolver = context.contentResolver
 
-    /** Scans DCIM/ only, on Dispatchers.IO. [onProgress] receives the count of files examined. */
-    suspend fun scan(onProgress: (Int) -> Unit): ScanResult = withContext(Dispatchers.IO) {
+    /** Lists the folders under DCIM/ that hold images or videos, with file counts. */
+    suspend fun listFolders(): List<FolderInfo> = withContext(Dispatchers.IO) {
+        val counts = sortedMapOf<String, Int>()
+        for (collection in listOf(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        )) {
+            resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns.RELATIVE_PATH),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("DCIM/%"),
+                null,
+            )?.use { cursor ->
+                val col = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+                while (cursor.moveToNext()) {
+                    val path = cursor.getString(col) ?: continue
+                    counts[path] = (counts[path] ?: 0) + 1
+                }
+            }
+        }
+        counts.map { FolderInfo(it.key, it.value) }
+    }
+
+    /** Scans one DCIM folder, on Dispatchers.IO. [onProgress] receives the count of files examined. */
+    suspend fun scan(folder: String, onProgress: (Int) -> Unit): ScanResult = withContext(Dispatchers.IO) {
         val found = mutableListOf<MediaItem>()
         var examined = 0
         var skipped = 0
@@ -32,8 +56,8 @@ class MediaScanner(private val context: Context) {
             resolver.query(
                 collection,
                 projection,
-                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-                arrayOf("DCIM/%"),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(folder),
                 "${MediaStore.MediaColumns._ID} ASC",
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
