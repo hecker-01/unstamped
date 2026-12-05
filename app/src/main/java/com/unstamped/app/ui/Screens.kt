@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +89,8 @@ fun UnstampedApp(vm: UnstampedViewModel, resumeTick: Int) {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { access = current() }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+      Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (access != Access.Full) {
             PermissionScreen(
                 partial = access == Access.Partial,
@@ -112,6 +114,7 @@ fun UnstampedApp(vm: UnstampedViewModel, resumeTick: Int) {
             }
         }
     }
+      }
 }
 
 @Composable
@@ -255,7 +258,7 @@ private fun FolderScreen(vm: UnstampedViewModel) {
                         RadioButton(selected = folder.path == state.folder, onClick = { vm.selectFolder(folder.path) })
                         Column(Modifier.padding(start = 8.dp)) {
                             Text("/${folder.path}", style = MaterialTheme.typography.bodyLarge)
-                            Text("${folder.count} files", style = MaterialTheme.typography.bodySmall)
+                            Text(if (folder.count == 1) "1 file" else "${folder.count} files", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
