@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -29,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
@@ -53,10 +57,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import com.unstamped.app.Filter
 import com.unstamped.app.MediaItem
+import com.unstamped.app.MediaKind
+import com.unstamped.app.R
 import com.unstamped.app.Phase
 import com.unstamped.app.UnstampedViewModel
 import kotlinx.coroutines.Dispatchers
@@ -297,66 +304,105 @@ private fun ResultScreen(vm: UnstampedViewModel) {
     val state by vm.state.collectAsState()
     val failedOutcomes = state.outcomes.filter { !it.success }
     val movedOutcomes = state.outcomes.filter { it.success }
+    val allGood = state.failed == 0
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text(
-            if (state.failed == 0) "All done" else "Done with problems",
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(top = 24.dp),
-        )
-        Text(
-            "Files moved to DCIM/${state.destinationName}",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-        )
+        Column(
+            Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (allGood) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                contentColor = if (allGood) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Icon(
+                    painterResource(if (allGood) R.drawable.ic_check_circle else R.drawable.ic_error),
+                    contentDescription = null,
+                    modifier = Modifier.padding(20.dp).size(48.dp),
+                )
+            }
+            Text(
+                if (allGood) "All done" else "Done with problems",
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(18.dp))
+                    Text(
+                        "DCIM/${state.destinationName}",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard(
-                "Moved", state.moved, "\u2713",
+                "Moved", state.moved, R.drawable.ic_check,
                 MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
                 Modifier.weight(1f),
             )
             StatCard(
-                "Failed", state.failed, "\u2715",
+                "Failed", state.failed, R.drawable.ic_close,
                 if (state.failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                 if (state.failed > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 Modifier.weight(1f),
             )
         }
-        LazyColumn(Modifier.weight(1f).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (failedOutcomes.isNotEmpty()) {
-                item { Text("Failed", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
-                items(failedOutcomes, key = { "f" + it.item.key }) { FileRow(it.item.name, false) }
-            }
-            if (movedOutcomes.isNotEmpty()) {
-                item {
-                    Text(
-                        "Moved",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = if (failedOutcomes.isEmpty()) 0.dp else 12.dp),
-                    )
+        Surface(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+                if (failedOutcomes.isNotEmpty()) {
+                    item { SectionTitle("Failed", MaterialTheme.colorScheme.error) }
+                    items(failedOutcomes, key = { "f" + it.item.key }) { FileRow(it.item, false) }
                 }
-                items(movedOutcomes, key = { "m" + it.item.key }) { FileRow(it.item.name, true) }
+                if (movedOutcomes.isNotEmpty()) {
+                    item { SectionTitle("Moved", MaterialTheme.colorScheme.primary) }
+                    items(movedOutcomes, key = { "m" + it.item.key }) { FileRow(it.item, true) }
+                }
             }
         }
         Button(
             onClick = vm::loadFolders,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        ) { Text("Scan again") }
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(20.dp))
+            Text("Scan again", modifier = Modifier.padding(start = 8.dp))
+        }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = color,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+    )
 }
 
 @Composable
 private fun StatCard(
     label: String,
     value: Int,
-    glyph: String,
+    icon: Int,
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
     modifier: Modifier,
 ) {
     Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = container, contentColor = content) {
         Column(Modifier.padding(20.dp)) {
-            Text(glyph, style = MaterialTheme.typography.titleLarge)
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp))
             Text(value.toString(), style = MaterialTheme.typography.displayMedium)
             Text(label, style = MaterialTheme.typography.titleMedium)
         }
@@ -364,13 +410,26 @@ private fun StatCard(
 }
 
 @Composable
-private fun FileRow(name: String, ok: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (ok) "\u2713" else "\u2715",
-            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.titleSmall,
+private fun FileRow(item: MediaItem, ok: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(if (item.kind == MediaKind.Image) R.drawable.ic_image else R.drawable.ic_videocam),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
         )
-        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp), maxLines = 1)
+        Text(
+            item.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+        )
+        Icon(
+            painterResource(if (ok) R.drawable.ic_check else R.drawable.ic_close),
+            contentDescription = if (ok) "Moved" else "Failed",
+            tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
