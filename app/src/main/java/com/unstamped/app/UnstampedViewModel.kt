@@ -1,0 +1,92 @@
+package com.unstamped.app
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Phase { Idle, Scanning, Preview, Moving, Result }
+enum class Filter { All, Photos, Videos }
+
+data class UiState(
+    val phase: Phase = Phase.Idle,
+    val scannedCount: Int = 0,
+    val skipped: Int = 0,
+    val items: List<MediaItem> = emptyList(),
+    val selected: Set<String> = emptySet(),
+    val filter: Filter = Filter.All,
+    val outcomes: List<MoveOutcome> = emptyList(),
+) {
+    val visible: List<MediaItem>
+        get() = when (filter) {
+            Filter.All -> items
+            Filter.Photos -> items.filter { it.kind == MediaKind.Image }
+            Filter.Videos -> items.filter { it.kind == MediaKind.Video }
+        }
+    val selectedVisible: List<MediaItem> get() = visible.filter { it.key in selected }
+    val moved: Int get() = outcomes.count { it.success }
+    val failed: Int get() = outcomes.count { !it.success }
+}
+
+class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
+    private val scanner = MediaScanner(app)
+    private val mover = MediaMover(app.contentResolver)
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var pendingMove: List<MediaItem> = emptyList()
+
+    /** Starts a scan only from Idle, so rotation never rescans. */
+    fun startIfIdle() {
+        if (_state.value.phase == Phase.Idle) scan()
+    }
+
+    fun scan() {
+        _state.value = UiState(phase = Phase.Scanning)
+        viewModelScope.launch {
+            val result = scanner.scan { count -> _state.update { it.copy(scannedCount = count) } }
+            _state.update {
+                it.copy(
+                    phase = Phase.Preview,
+                    items = result.items,
+                    skipped = result.skipped,
+                    selected = result.items.map { item -> item.key }.toSet(),
+                )
+            }
+        }
+    }
+
+    fun toggle(item: MediaItem) = _state.update {
+        it.copy(selected = if (item.key in it.selected) it.selected - item.key else it.selected + item.key)
+    }
+
+    fun selectAll() = _state.update { it.copy(selected = it.selected + it.visible.map { i -> i.key }) }
+
+    fun clear() = _state.update { it.copy(selected = it.selected - it.visible.map { i -> i.key }.toSet()) }
+
+    fun setFilter(filter: Filter) = _state.update { it.copy(filter = filter) }
+
+    /** Returns the consent request for the selected visible items, or null if none. */
+    fun prepareMove(): android.app.PendingIntent? {
+        val items = _state.value.selectedVisible
+        if (items.isEmpty()) return null
+        pendingMove = items
+        return mover.createConsentRequest(items)
+    }
+
+    fun onConsent(granted: Boolean) {
+        val items = pendingMove
+        pendingMove = emptyList()
+        if (!granted || items.isEmpty()) return
+        _state.update { it.copy(phase = Phase.Moving) }
+        viewModelScope.launch {
+            val outcomes = mover.move(items)
+            _state.update { it.copy(phase = Phase.Result, outcomes = outcomes) }
+        }
+    }
+}

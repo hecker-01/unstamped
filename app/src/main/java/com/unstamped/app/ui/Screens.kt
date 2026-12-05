@@ -1,0 +1,241 @@
+package com.unstamped.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
+import com.unstamped.app.Filter
+import com.unstamped.app.MediaItem
+import com.unstamped.app.Phase
+import com.unstamped.app.UnstampedViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val PERMISSIONS = arrayOf(
+    Manifest.permission.READ_MEDIA_IMAGES,
+    Manifest.permission.READ_MEDIA_VIDEO,
+    Manifest.permission.ACCESS_MEDIA_LOCATION,
+)
+
+private enum class Access { None, Partial, Full }
+
+@Composable
+fun UnstampedApp(vm: UnstampedViewModel, resumeTick: Int) {
+    val context = LocalContext.current
+    fun current(): Access {
+        val granted = PERMISSIONS.count {
+            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }
+        return when (granted) {
+            0 -> Access.None
+            PERMISSIONS.size -> Access.Full
+            else -> Access.Partial
+        }
+    }
+    var access by remember(resumeTick) { mutableStateOf(current()) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { access = current() }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+        if (access != Access.Full) {
+            PermissionScreen(
+                partial = access == Access.Partial,
+                onRequest = { permissionLauncher.launch(PERMISSIONS) },
+                onSettings = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    )
+                },
+            )
+        } else {
+            vm.startIfIdle()
+            val state by vm.state.collectAsState()
+            when (state.phase) {
+                Phase.Idle, Phase.Scanning -> ProgressScreen("Scanned ${state.scannedCount} files")
+                Phase.Moving -> ProgressScreen("Moving files")
+                Phase.Preview -> PreviewScreen(vm)
+                Phase.Result -> ResultScreen(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionScreen(partial: Boolean, onRequest: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Unstamped needs access to your photos and videos to find files that have no metadata.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        if (partial) {
+            Text(
+                "Partial access is not enough. Allow access to all photos and videos, including location data.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+        Button(onClick = onRequest, modifier = Modifier.padding(top = 24.dp)) { Text("Grant access") }
+        if (partial) {
+            OutlinedButton(onClick = onSettings, modifier = Modifier.padding(top = 8.dp)) { Text("Open settings") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ProgressScreen(label: String) {
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LoadingIndicator()
+        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PreviewScreen(vm: UnstampedViewModel) {
+    val state by vm.state.collectAsState()
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> vm.onConsent(result.resultCode == android.app.Activity.RESULT_OK) }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(
+                "${state.items.size} without metadata, ${state.skipped} skipped",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = vm::selectAll) { Text("Select all") }
+                OutlinedButton(onClick = vm::clear) { Text("Clear") }
+            }
+            ButtonGroup(
+                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Filter.entries.forEach { f ->
+                    toggleableItem(
+                        checked = state.filter == f,
+                        label = f.name,
+                        onCheckedChange = { vm.setFilter(f) },
+                    )
+                }
+            }
+        }
+        if (state.visible.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Nothing matches. Every file here has metadata.", style = MaterialTheme.typography.bodyLarge)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(110.dp),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(state.visible, key = { it.key }) { item ->
+                    Thumbnail(item, checked = item.key in state.selected, onToggle = { vm.toggle(item) })
+                }
+            }
+        }
+        val n = state.selectedVisible.size
+        Button(
+            onClick = {
+                vm.prepareMove()?.let { consentLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+            },
+            enabled = n > 0,
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+        ) { Text("Move $n to TikTok") }
+    }
+}
+
+@Composable
+private fun Thumbnail(item: MediaItem, checked: Boolean, onToggle: () -> Unit) {
+    val context = LocalContext.current
+    val bitmap by produceState<ImageBitmap?>(null, item.key) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.loadThumbnail(item.uri, Size(256, 256), null).asImageBitmap()
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+    Box(Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onToggle)) {
+        bitmap?.let {
+            Image(it, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Checkbox(checked = checked, onCheckedChange = { onToggle() }, modifier = Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun ResultScreen(vm: UnstampedViewModel) {
+    val state by vm.state.collectAsState()
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Moved: ${state.moved}", style = MaterialTheme.typography.headlineMedium)
+        Text("Failed: ${state.failed}", style = MaterialTheme.typography.headlineMedium)
+        LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            items(state.outcomes, key = { it.item.key }) {
+                Text("${if (it.success) "Moved" else "Failed"}: ${it.item.name}", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Button(onClick = vm::scan, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+    }
+}
