@@ -266,7 +266,7 @@ private fun FolderScreen(vm: UnstampedViewModel) {
         }
         Text("Move files to", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         Text(
-            "Photos go to Pictures/${state.destinationName}. Videos go to Movies/${state.destinationName}.",
+            "Photos and videos go to DCIM/${state.destinationName}.",
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(
@@ -276,9 +276,10 @@ private fun FolderScreen(vm: UnstampedViewModel) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
-        if (state.destinations.isNotEmpty()) {
+        val names = state.folders.map { it.path.removePrefix("DCIM/").trimEnd('/') }.filter { '/' !in it }
+        if (names.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                items(state.destinations, key = { it }) { name ->
+                items(names, key = { it }) { name ->
                     SuggestionChip(onClick = { vm.setDestination(name) }, label = { Text(name) })
                 }
             }
@@ -294,14 +295,82 @@ private fun FolderScreen(vm: UnstampedViewModel) {
 @Composable
 private fun ResultScreen(vm: UnstampedViewModel) {
     val state by vm.state.collectAsState()
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Moved: ${state.moved}", style = MaterialTheme.typography.headlineMedium)
-        Text("Failed: ${state.failed}", style = MaterialTheme.typography.headlineMedium)
-        LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            items(state.outcomes, key = { it.item.key }) {
-                Text("${if (it.success) "Moved" else "Failed"}: ${it.item.name}", style = MaterialTheme.typography.bodyMedium)
+    val failedOutcomes = state.outcomes.filter { !it.success }
+    val movedOutcomes = state.outcomes.filter { it.success }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Text(
+            if (state.failed == 0) "All done" else "Done with problems",
+            style = MaterialTheme.typography.headlineLarge,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            "Files moved to DCIM/${state.destinationName}",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatCard(
+                "Moved", state.moved, "\u2713",
+                MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                Modifier.weight(1f),
+            )
+            StatCard(
+                "Failed", state.failed, "\u2715",
+                if (state.failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                if (state.failed > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.weight(1f),
+            )
+        }
+        LazyColumn(Modifier.weight(1f).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (failedOutcomes.isNotEmpty()) {
+                item { Text("Failed", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error) }
+                items(failedOutcomes, key = { "f" + it.item.key }) { FileRow(it.item.name, false) }
+            }
+            if (movedOutcomes.isNotEmpty()) {
+                item {
+                    Text(
+                        "Moved",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = if (failedOutcomes.isEmpty()) 0.dp else 12.dp),
+                    )
+                }
+                items(movedOutcomes, key = { "m" + it.item.key }) { FileRow(it.item.name, true) }
             }
         }
-        Button(onClick = vm::loadFolders, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
+        Button(
+            onClick = vm::loadFolders,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        ) { Text("Scan again") }
+    }
+}
+
+@Composable
+private fun StatCard(
+    label: String,
+    value: Int,
+    glyph: String,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+) {
+    Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = container, contentColor = content) {
+        Column(Modifier.padding(20.dp)) {
+            Text(glyph, style = MaterialTheme.typography.titleLarge)
+            Text(value.toString(), style = MaterialTheme.typography.displayMedium)
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun FileRow(name: String, ok: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (ok) "\u2713" else "\u2715",
+            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp), maxLines = 1)
     }
 }

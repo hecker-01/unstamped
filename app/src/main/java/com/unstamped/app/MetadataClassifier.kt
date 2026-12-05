@@ -23,3 +23,8 @@ fun hasNoExif(tags: Map<String, String?>): Boolean =
 
 fun readExifTags(exif: ExifInterface): Map<String, String?> =
     EXIF_TAGS.associateWith { exif.getAttribute(it) }
+
+private val HASH_NAME = Regex("^[0-9a-fA-F]{32}(\\.[A-Za-z0-9]+)?$")
+
+/** Downloaded clips often have a 32 character hex name such as a379b589...d7d.mp4. */
+fun looksLikeHashName(fileName: String): Boolean = HASH_NAME.matches(fileName)

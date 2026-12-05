@@ -17,7 +17,6 @@ data class UiState(
     val folders: List<FolderInfo> = emptyList(),
     val folder: String? = null,
     val destination: String = DEFAULT_DESTINATION,
-    val destinations: List<String> = emptyList(),
     val scannedCount: Int = 0,
     val skipped: Int = 0,
     val items: List<MediaItem> = emptyList(),
@@ -57,7 +56,6 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = UiState(phase = Phase.Idle, destination = destination)
         viewModelScope.launch {
             val folders = scanner.listFolders()
-            val destinations = scanner.listDestinations()
             val default = folders.firstOrNull { it.path.equals("DCIM/Camera/", ignoreCase = true) }
                 ?: folders.firstOrNull()
             _state.value = UiState(
@@ -65,7 +63,6 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
                 folders = folders,
                 folder = default?.path,
                 destination = destination,
-                destinations = destinations,
             )
         }
     }
