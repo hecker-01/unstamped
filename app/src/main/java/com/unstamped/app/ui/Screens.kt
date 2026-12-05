@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
@@ -35,7 +36,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -204,7 +207,7 @@ private fun PreviewScreen(vm: UnstampedViewModel) {
             },
             enabled = n > 0,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-        ) { Text("Move $n to TikTok") }
+        ) { Text("Move $n to ${state.destinationName}") }
     }
 }
 
@@ -255,6 +258,25 @@ private fun FolderScreen(vm: UnstampedViewModel) {
                             Text("${folder.count} files", style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+            }
+        }
+        Text("Move files to", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "Photos go to Pictures/${state.destinationName}. Videos go to Movies/${state.destinationName}.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(
+            value = state.destination,
+            onValueChange = vm::setDestination,
+            label = { Text("Folder name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+        if (state.destinations.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                items(state.destinations, key = { it }) { name ->
+                    SuggestionChip(onClick = { vm.setDestination(name) }, label = { Text(name) })
                 }
             }
         }

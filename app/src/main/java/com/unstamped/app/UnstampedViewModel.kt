@@ -16,6 +16,8 @@ data class UiState(
     val phase: Phase = Phase.Idle,
     val folders: List<FolderInfo> = emptyList(),
     val folder: String? = null,
+    val destination: String = DEFAULT_DESTINATION,
+    val destinations: List<String> = emptyList(),
     val scannedCount: Int = 0,
     val skipped: Int = 0,
     val items: List<MediaItem> = emptyList(),
@@ -30,6 +32,7 @@ data class UiState(
             Filter.Videos -> items.filter { it.kind == MediaKind.Video }
         }
     val selectedVisible: List<MediaItem> get() = visible.filter { it.key in selected }
+    val destinationName: String get() = cleanDestination(destination)
     val moved: Int get() = outcomes.count { it.success }
     val failed: Int get() = outcomes.count { !it.success }
 }
@@ -42,6 +45,7 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var pendingMove: List<MediaItem> = emptyList()
+    private var pendingDestination: String = DEFAULT_DESTINATION
 
     /** Loads the folder list only from Idle, so rotation never reloads. */
     fun startIfIdle() {
@@ -49,20 +53,30 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadFolders() {
-        _state.value = UiState(phase = Phase.Idle)
+        val destination = _state.value.destination
+        _state.value = UiState(phase = Phase.Idle, destination = destination)
         viewModelScope.launch {
             val folders = scanner.listFolders()
+            val destinations = scanner.listDestinations()
             val default = folders.firstOrNull { it.path.equals("DCIM/Camera/", ignoreCase = true) }
                 ?: folders.firstOrNull()
-            _state.value = UiState(phase = Phase.Folders, folders = folders, folder = default?.path)
+            _state.value = UiState(
+                phase = Phase.Folders,
+                folders = folders,
+                folder = default?.path,
+                destination = destination,
+                destinations = destinations,
+            )
         }
     }
+
+    fun setDestination(name: String) = _state.update { it.copy(destination = name) }
 
     fun selectFolder(path: String) = _state.update { it.copy(folder = path) }
 
     fun scan() {
         val folder = _state.value.folder ?: return
-        _state.value = UiState(phase = Phase.Scanning, folder = folder)
+        _state.value = UiState(phase = Phase.Scanning, folder = folder, destination = _state.value.destination)
         viewModelScope.launch {
             val result = scanner.scan(folder) { count -> _state.update { it.copy(scannedCount = count) } }
             _state.update {
@@ -91,6 +105,7 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
         val items = _state.value.selectedVisible
         if (items.isEmpty()) return null
         pendingMove = items
+        pendingDestination = _state.value.destinationName
         return mover.createConsentRequest(items)
     }
 
@@ -100,7 +115,7 @@ class UnstampedViewModel(app: Application) : AndroidViewModel(app) {
         if (!granted || items.isEmpty()) return
         _state.update { it.copy(phase = Phase.Moving) }
         viewModelScope.launch {
-            val outcomes = mover.move(items)
+            val outcomes = mover.move(items, pendingDestination)
             _state.update { it.copy(phase = Phase.Result, outcomes = outcomes) }
         }
     }

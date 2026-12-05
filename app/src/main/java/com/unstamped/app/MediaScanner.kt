@@ -39,6 +39,30 @@ class MediaScanner(private val context: Context) {
         counts.map { FolderInfo(it.key, it.value) }
     }
 
+    /** Folder names that already exist under Pictures/ and Movies/, offered as move targets. */
+    suspend fun listDestinations(): List<String> = withContext(Dispatchers.IO) {
+        val names = sortedSetOf<String>(String.CASE_INSENSITIVE_ORDER)
+        for ((collection, root) in listOf(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) to IMAGE_ROOT,
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) to VIDEO_ROOT,
+        )) {
+            resolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns.RELATIVE_PATH),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("$root/%"),
+                null,
+            )?.use { cursor ->
+                val col = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+                while (cursor.moveToNext()) {
+                    val sub = cursor.getString(col)?.removePrefix("$root/")?.substringBefore('/')
+                    if (!sub.isNullOrEmpty()) names += sub
+                }
+            }
+        }
+        names.toList()
+    }
+
     /** Scans one DCIM folder, on Dispatchers.IO. [onProgress] receives the count of files examined. */
     suspend fun scan(folder: String, onProgress: (Int) -> Unit): ScanResult = withContext(Dispatchers.IO) {
         val found = mutableListOf<MediaItem>()
